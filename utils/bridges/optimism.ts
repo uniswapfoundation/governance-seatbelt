@@ -23,6 +23,7 @@ const OPTIMISM_MESSENGERS: Record<string, Address> = {
   '42220': '0x1AC1181fc4e4F877963680587AEAa2C90D7EbB95', // Celo
   '480': '0xf931a81D18B1766d15695ffc7c1920a62b7e710a', // Worldchain
   '7777777': '0xdC40a14d9abd6F410226f1E6de71aE03441ca506', // Zora
+  '196': '0xF94B553F3602a03931e5D10CaB343C0968D793e3', // XLayer
 };
 
 // OptimismPortal addresses for OP-style depositTransaction flows
@@ -58,6 +59,9 @@ const L2_CROSS_CHAIN_ACCOUNTS: Partial<Record<string, Address>> = {
   '8453': '0x31FAfd4889FA1269F7a13A66eE0fB458f27D72A9', // Base
   '480': '0xcb2436774C3e191c85056d248EF4260ce5f27A9D', // Worldchain
   '7777777': '0x36eEC182D0B24Df3DC23115D64DB521A93D5154f', // Zora
+  '1868': '0x044aAF330d7fD6AE683EEc5c1C1d1fFf5196B6b7', // Soneium
+  '42220': '0x044aAF330d7fD6AE683EEc5c1C1d1fFf5196B6b7', // Celo
+  '196': '0x044aAF330d7fD6AE683EEc5c1C1d1fFf5196B6b7', // XLayer
 };
 
 const L2_CROSS_CHAIN_ACCOUNT_FORWARD_ABI = parseAbi([
