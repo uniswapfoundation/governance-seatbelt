@@ -453,6 +453,67 @@ describe('Cross-Chain Bridge Parsing Integration Tests', () => {
       });
     });
 
+    const crossChainAccount = '0x044aAF330d7fD6AE683EEc5c1C1d1fFf5196B6b7';
+    const forwardedTarget = '0x4200000000000000000000000000000000000006';
+    const forwardedData = '0xd0e30db0';
+    const forwardMessage = (l2Target: `0x${string}`) =>
+      encodeFunctionData({
+        abi: parseAbi([
+          'function sendMessage(address _target, bytes _message, uint32 _minGasLimit)',
+        ]),
+        functionName: 'sendMessage',
+        args: [
+          l2Target,
+          encodeFunctionData({
+            abi: parseAbi(['function forward(address target, bytes data)']),
+            functionName: 'forward',
+            args: [forwardedTarget, forwardedData],
+          }),
+          1_000_000,
+        ],
+      });
+
+    test.each([
+      ['Soneium', 1868, '0x9cf951e3f74b644e621b36ca9cea147a78d4c39f'],
+      ['Celo', 42220, '0x1AC1181fc4e4F877963680587AEAa2C90D7EbB95'],
+      ['XLayer', 196, '0xF94B553F3602a03931e5D10CaB343C0968D793e3'],
+    ] as const)(
+      'extractOptimismL1L2JobsFromProposal unwraps %s CrossChainAccount forwards',
+      (_name, chainId, messenger) => {
+        const messages = extractOptimismL1L2JobsFromProposal(
+          [messenger],
+          [forwardMessage(crossChainAccount)],
+        );
+
+        expect(messages).toHaveLength(1);
+        expect(messages[0]).toMatchObject({
+          bridgeType: 'OptimismL1L2',
+          destinationChainId: chainId,
+          l2FromAddress: crossChainAccount,
+        });
+        expect(firstCall(messages[0]).l2TargetAddress).toBe(forwardedTarget);
+        expect(firstCall(messages[0]).l2InputData).toBe(forwardedData);
+      },
+    );
+
+    test.each([
+      ['Soneium', '0x9cf951e3f74b644e621b36ca9cea147a78d4c39f'],
+      ['Celo', '0x1AC1181fc4e4F877963680587AEAa2C90D7EbB95'],
+      ['XLayer', '0xF94B553F3602a03931e5D10CaB343C0968D793e3'],
+    ] as const)(
+      'extractOptimismL1L2JobsFromProposal does not unwrap %s forwards to other targets',
+      (_name, messenger) => {
+        const otherTarget = '0x1111111111111111111111111111111111111111';
+        const messages = extractOptimismL1L2JobsFromProposal(
+          [messenger],
+          [forwardMessage(otherTarget)],
+        );
+
+        expect(messages).toHaveLength(1);
+        expect(firstCall(messages[0]).l2TargetAddress).toBe(otherTarget);
+      },
+    );
+
     test('extractOptimismL1L2JobsFromProposal preserves the original sender for Unichain forwarded calls', () => {
       const timelock = '0x1a9C8182C09F50C8318d769245beA52c32BE35BC';
       const unichainMessenger = '0x9A3D64E386C18Cb1d6d5179a9596A4B5736e98A6';
