@@ -1,32 +1,33 @@
 import { formatEther } from 'viem';
 import type { ProposalCheck } from '../types';
 
-/**
- * Reports on whether the caller initiating the `execute` call needs to send ETH with the call.
- */
 export const checkValueRequired: ProposalCheck = {
-  name: 'Reports on whether the caller needs to send ETH with the call',
-  async checkProposal(proposal, sim, _) {
-    const totalValue = proposal.values.reduce((sum, cur) => sum + cur, 0n);
-    const txValue = BigInt(sim.simulation.value);
-
-    if (txValue === 0n) {
-      const msg = 'No ETH is required to be sent by the account that executes this proposal.';
-      return { info: [msg], warnings: [], errors: [] };
+  name: 'Governor execution funding',
+  async checkProposal(proposal, sim, { governor }) {
+    const required = proposal.values.reduce((sum, value) => sum + value, 0n);
+    const blockNumber = BigInt(sim.simulation.block_number);
+    const requiredText = `The proposal requires ${formatEther(required)} ETH.`;
+    const snapshot = sim.assetBalances?.find(
+      (row) =>
+        row.tokenAddress === null && row.address.toLowerCase() === governor.address.toLowerCase(),
+    );
+    if (snapshot?.before == null) {
+      return {
+        info: [],
+        warnings: [
+          `${requiredText} Governor balance at block ${blockNumber} is unknown. Check it before deciding how much ETH to attach.`,
+        ],
+        errors: [],
+      };
     }
-
-    const valueRequired = formatEther(totalValue);
-    const valueSent = formatEther(txValue);
-
-    // For governance proposals with ETH transfers, the flow is:
-    // caller -> governor -> timelock -> target
-    const msg1 =
-      'The account that executes this proposal will need to send ETH along with the transaction.';
-    const msg2 = `The calls made by this proposal require a total of ${valueRequired} ETH.`;
-    const msg3 = `Due to the flow of ETH in governance proposals (caller -> governor -> timelock -> target), the full amount of ${valueSent} ETH must be sent with the transaction.`;
-
-    const msg = `${msg1}\n\n${msg2} ${msg3}`;
-
-    return { info: [], warnings: [msg], errors: [] };
+    const balance = BigInt(snapshot.before);
+    const shortfall = required > balance ? required - balance : 0n;
+    const amount = `Attach ${formatEther(shortfall)} ETH to execute.`;
+    const message = `${amount} ${requiredText} The Governor started the simulation with ${formatEther(balance)} ETH at block ${blockNumber}. Recheck its balance before execution.`;
+    return {
+      info: shortfall === 0n ? [message] : [],
+      warnings: shortfall > 0n ? [message] : [],
+      errors: [],
+    };
   },
 };

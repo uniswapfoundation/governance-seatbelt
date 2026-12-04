@@ -1055,7 +1055,13 @@ function generateStructuredReport(
     title,
     proposalText,
     status,
-    summary: `${plainLanguageSummary}. Simulation ${statusText}.`,
+    summary: [
+      `${plainLanguageSummary}.`,
+      executionFundingMessage(checks),
+      `Simulation ${statusText}.`,
+    ]
+      .filter(Boolean)
+      .join(' '),
     checks: formattedChecks,
     stateChanges: mainStateChanges,
     events: mainEvents,
@@ -1504,6 +1510,16 @@ function getOverallStatusFromChecks(...groups: AllCheckResults[]): {
   return { status: 'success', skipped, warningCount, errorCount };
 }
 
+function executionFundingMessage(checks: AllCheckResults): string | undefined {
+  const result = checks.checkValueRequired?.result;
+  if (!result) return undefined;
+  return (
+    result.warnings[0] ??
+    result.info[0] ??
+    'Execution funding unknown. Check the Governor balance before execution.'
+  );
+}
+
 async function formatExecutiveSummary(
   proposal: ProposalEvent,
   checks: AllCheckResults,
@@ -1532,6 +1548,7 @@ async function formatExecutiveSummary(
           .join('; ')}${skipped.length > 3 ? `; +${skipped.length - 3} more` : ''}`
       : '';
 
+  const funding = executionFundingMessage(checks);
   const actionSummary = generateProposalSummary(proposal, checks, undefined, destinationChecks);
 
   const crossChainSummary = destinationJobResults?.length
@@ -1540,6 +1557,7 @@ async function formatExecutiveSummary(
 
   return [
     `- Action: ${actionSummary}`,
+    ...(funding ? [`- **Execution funding:** ${funding}`] : []),
     `- Result: **${statusLabel}** (errors: ${errorCount}, warnings: ${warningCount}, skipped: ${skipped.length})${skippedText}`,
     ...(crossChainSummary ? [`- Cross-chain: ${crossChainSummary}`] : []),
   ].join('\n');

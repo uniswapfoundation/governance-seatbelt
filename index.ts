@@ -274,6 +274,7 @@ async function processSimulation(
     finalDeps,
     mainnet.id,
     destinationJobResults,
+    config,
   );
 
   // Fetch block data
