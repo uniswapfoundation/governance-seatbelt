@@ -145,8 +145,11 @@ export function DecisionHeader({ report }: DecisionHeaderProps) {
               {report.title}
             </h1>
             {report.summary && (
-              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed line-clamp-2">
-                {report.summary.split('. ')[0]}
+              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                {report.summary.replace(
+                  /\. Simulation completed (?:successfully|with warnings|with errors)\.$/,
+                  '.',
+                )}
               </p>
             )}
             {statusExplanation ? (

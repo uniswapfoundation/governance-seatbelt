@@ -240,6 +240,7 @@ export async function runChecksForChain(
   deps: ProposalData,
   chainId: number,
   allL2Simulations?: SimulationResult['destinationJobResults'],
+  config?: SimulationConfig,
 ): Promise<AllCheckResults> {
   const chainConfig = getChainConfig(chainId);
 
@@ -259,7 +260,15 @@ export async function runChecksForChain(
         )
       : undefined;
 
+  const checkGovernorFunding =
+    chainId === mainnet.id &&
+    config?.governorType === 'bravo' &&
+    config.type !== 'executed' &&
+    config.governorAddress.toLowerCase() === '0x408ed6354d4973f66138c91495f2f2fcbd8724c3' &&
+    proposal.values.some((value) => value > 0n);
+
   const checksToRun = {
+    ...(checkGovernorFunding && { checkValueRequired: ALL_CHECKS.checkValueRequired }),
     checkStateChanges: ALL_CHECKS.checkStateChanges,
     checkLogs: ALL_CHECKS.checkLogs,
     checkProxyResolution: ALL_CHECKS.checkProxyResolution,
@@ -361,6 +370,7 @@ async function main() {
     proposalData,
     mainnet.id,
     finalResult.destinationJobResults,
+    config,
   );
 
   // Run checks for destination chains if any
