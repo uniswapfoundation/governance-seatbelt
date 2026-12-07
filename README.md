@@ -51,8 +51,9 @@ Run once interactively before using the managed service in unattended local scri
 Operators: see [managed access setup](docs/MANAGED_ACCESS.md).
 
 For your own infrastructure or CI, copy `.env.example` and set `QUICKNODE_RPC_URL`
-plus each destination's `*_RPC_URL` and explorer credentials. An explicit Ethereum endpoint
-selects direct-provider mode for every chain; missing destinations do not use the relay.
+plus each destination's `*_RPC_URL` and explorer credentials, or one `RPC_URL_TEMPLATE` for every
+chain (see [One provider for every chain](#one-provider-for-every-chain)). An Ethereum endpoint,
+from either, selects direct-provider mode for every chain; missing destinations do not use the relay.
 Legacy provider variables are not used.
 There is no Tenderly or public-node fallback. A missing endpoint fails that chain explicitly.
 
@@ -265,16 +266,7 @@ The frontend allows you to:
 
 ### Environment setup
 
-The frontend reads the repository-root `.env` and `frontend/.env.local`. A variable set in the shell or in `frontend/.env.local` wins over the same variable in the root `.env`. Create `frontend/.env.local` from the example [.env.local](/frontend/.env.local.example) when you need a value the root `.env` does not give, such as `NEXT_PUBLIC_PROJECT_ID`.
-
-The action pages pick their RPC URL in this order:
-
-1. `NEXT_PUBLIC_RPC_URL`, the local-chain override that `bun run e2e:local` sets, when it is set.
-2. `/api/rpc`, the frontend's own server route, when `QUICKNODE_RPC_URL` is set (see [Header-authenticated providers](#header-authenticated-providers)).
-3. `NEXT_PUBLIC_MAINNET_RPC_URL`, when it is set.
-4. `https://eth.llamarpc.com`.
-
-If the root `.env` sets `QUICKNODE_RPC_URL`, the action pages need no RPC setting in `frontend/.env.local`. Remove any `NEXT_PUBLIC_RPC_URL` from `frontend/.env.local` to use `/api/rpc`.
+You will need to set up a `.env.local` file in the frontend folder according to the example [.env.local](/frontend/.env.local.example)
 
 ## Usage
 
@@ -305,19 +297,25 @@ DAO_NAME=Uniswap
 GOVERNOR_ADDRESS=0x408ED6354d4973f66138C91495F2f2FCbd8724C3
 ```
 
-#### Header-authenticated providers
+#### One provider for every chain
 
-Some providers authenticate by a request header instead of the URL. Set `RPC_HEADERS` in the same `.env` to a JSON array of `"name: value"` strings. It uses the format of Foundry's `FOUNDRY_ETH_RPC_HEADERS`, so you can copy that value across:
+If your provider serves every chain at a URL that differs only by chain ID, set `RPC_URL_TEMPLATE` instead of each `*_RPC_URL`. Seatbelt puts the chain ID in place of `{chainId}`:
+
+```sh
+RPC_URL_TEMPLATE=https://rpc.example/{chainId}
+```
+
+A chain's own `*_RPC_URL` wins over the template, so a chain the provider does not serve can use another provider.
+
+If the provider authenticates by a request header, set `RPC_HEADERS` to a JSON array of `"name: value"` strings, the format of Foundry's `FOUNDRY_ETH_RPC_HEADERS`:
 
 ```sh
 RPC_HEADERS='["x-api-key: yourApiKey"]'
 ```
 
-If a value contains a literal `$`, write it as the JSON escape `\u0024`. The CLI's loader, Bun, expands `$NAME` in `.env` values even inside single quotes, and the frontend's loader does not, so a raw `$` can give the CLI and the frontend different headers.
+The CLI sends these headers only with requests to the template's origin, which includes a `*_RPC_URL` on that origin. A chain on another provider never receives them, and neither does the managed relay. `RPC_HEADERS` without `RPC_URL_TEMPLATE` is an error. A request that carries the headers follows no redirect, so the headers never reach another host: if the provider redirects, use the URL it redirects to. If `RPC_URL_TEMPLATE` or `RPC_HEADERS` is malformed, the CLI stops before its first RPC request with an error that names the variable and leaves out its value.
 
-The CLI sends these headers with every request to each configured `*_RPC_URL`, and with no request to the managed relay. A request that carries them follows no redirect, so the headers never reach a host other than the configured URL's: if a configured URL redirects, use the URL it redirects to. If `RPC_HEADERS` is malformed, or names a header name or value that HTTP does not allow, the CLI stops before its first RPC request with an error that names `RPC_HEADERS` and leaves out its value.
-
-The frontend reads the same root `.env`: its server route `/api/rpc` forwards each request from the action pages to `QUICKNODE_RPC_URL` with the headers in `RPC_HEADERS`, and the browser receives neither value. [Environment setup](#environment-setup) gives the order in which the action pages pick their RPC URL.
+If a header value contains a literal `$`, write it as the JSON escape `\u0024`: Bun, which loads `.env`, expands `$NAME` in values even inside single quotes.
 
 ### Publishing simulation artifacts (`bun upload`)
 

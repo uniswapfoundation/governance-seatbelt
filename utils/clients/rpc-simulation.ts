@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { type Hex, getAddress, pad, toHex } from 'viem';
-import { sendRpc } from '../../frontend/src/lib/rpc-headers';
 import type { CallTrace, StateDiff, TenderlyPayload, TenderlySimulation } from '../../types';
 import { z } from '../validation/zod';
 import { RPC_REQUEST_HEADERS, getChainConfig } from './client';
 import { managedFetch, usesManagedAccess } from './managed-access';
 import { getRpcAssetChanges } from './rpc-assets';
 import { getRpcBalanceSnapshots } from './rpc-balances';
+import { sendRpc } from './rpc-provider';
 
 // QuickNode limits traces to 25/s. Share a 20/s queue across simulations on each endpoint.
 const traceQueues = new Map<string, Promise<void>>();
