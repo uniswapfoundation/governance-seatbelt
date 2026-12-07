@@ -359,7 +359,7 @@ export function ExpandableCheckItem({
             ) : isStateChangesCheck ? (
               <div className="mt-4">
                 {stateChanges && stateChanges.length > 0 ? (
-                  <StateChanges stateChanges={stateChanges} />
+                  <StateChanges stateChanges={stateChanges} metadata={metadata} />
                 ) : (
                   <div className="flex items-center justify-center p-6 text-muted-foreground">
                     <InfoIcon className="h-4 w-4 mr-2" />
