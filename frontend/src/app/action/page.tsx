@@ -269,6 +269,12 @@ function ActionSection({ isConnected }: { isConnected: boolean }) {
                       <CopyIcon aria-hidden="true" className="size-4" />
                     </Button>
                   </dd>
+                  {actionResolution.kind === 'propose' && (
+                    <>
+                      <dt className="text-muted-foreground">Amount to send</dt>
+                      <dd>0 ETH</dd>
+                    </>
+                  )}
                   <dt className="text-muted-foreground">Action</dt>
                   <dd>
                     {actionResolution.kind === 'propose' ? (
