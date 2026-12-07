@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import net from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-import solc from 'solc';
 import {
   http,
-  type Abi,
   type Address,
   type Chain,
   createPublicClient,
@@ -12,6 +10,8 @@ import {
   encodeAbiParameters,
 } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
+import { verifyProposalCreated } from '../frontend/src/lib/verify-proposal-created';
+import { compileLocalGovernor } from '../scripts/local-governor-fixture';
 
 import { GOVERNOR_ABI } from '../frontend/src/config/abis';
 import { buildExecuteArgs, buildProposeArgs } from '../frontend/src/lib/write-actions';
@@ -33,103 +33,6 @@ async function getFreePort(): Promise<number> {
       server.close(() => resolve(port));
     });
   });
-}
-
-function compileMockGovernor(): {
-  abi: Abi;
-  bytecode: `0x${string}`;
-  targetAbi: Abi;
-  targetBytecode: `0x${string}`;
-} {
-  const source = `
-// SPDX-License-Identifier: UNLICENSED
-pragma solidity ^0.8.20;
-
-contract MockGovernor {
-  uint256 public lastProposalId;
-  mapping(uint256 => bool) public executed;
-  mapping(uint256 => address[]) internal _targets;
-  mapping(uint256 => uint256[]) internal _values;
-  mapping(uint256 => bytes[]) internal _calldatas;
-
-  event ProposalCreated(uint256 id);
-  event ProposalExecuted(uint256 id);
-
-  function propose(
-    address[] calldata targets,
-    uint256[] calldata values,
-    string[] calldata signatures,
-    bytes[] calldata calldatas,
-    string calldata
-  ) external returns (uint256) {
-    require(
-      targets.length == values.length &&
-        targets.length == signatures.length &&
-        targets.length == calldatas.length,
-      "length mismatch"
-    );
-    lastProposalId++;
-    emit ProposalCreated(lastProposalId);
-
-    for (uint256 i = 0; i < targets.length; i++) {
-      bytes memory callData = bytes(signatures[i]).length == 0
-        ? calldatas[i]
-        : abi.encodePacked(bytes4(keccak256(bytes(signatures[i]))), calldatas[i]);
-      _targets[lastProposalId].push(targets[i]);
-      _values[lastProposalId].push(values[i]);
-      _calldatas[lastProposalId].push(callData);
-    }
-
-    return lastProposalId;
-  }
-
-  function execute(uint256 proposalId) external payable {
-    require(!executed[proposalId], "already executed");
-    executed[proposalId] = true;
-    address[] storage targets = _targets[proposalId];
-    uint256[] storage values = _values[proposalId];
-    bytes[] storage calldatas = _calldatas[proposalId];
-    for (uint256 i = 0; i < targets.length; i++) {
-      (bool ok, ) = targets[i].call{ value: values[i] }(calldatas[i]);
-      require(ok, "call failed");
-    }
-    emit ProposalExecuted(proposalId);
-  }
-}
-
-contract MockTarget {
-  uint256 public value;
-  function setValue(uint256 next) external { value = next; }
-}
-`;
-
-  const input = {
-    language: 'Solidity',
-    sources: { 'MockGovernor.sol': { content: source } },
-    settings: {
-      optimizer: { enabled: true, runs: 200 },
-      outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } },
-    },
-  };
-
-  const output = JSON.parse(solc.compile(JSON.stringify(input)));
-  const errors: Array<{ severity?: string; formattedMessage?: string }> = output.errors ?? [];
-  const fatal = errors.filter((e) => e.severity === 'error');
-  if (fatal.length > 0) {
-    throw new Error(fatal.map((e) => e.formattedMessage).join('\n'));
-  }
-
-  const contracts = output.contracts['MockGovernor.sol'];
-  const compiledGovernor = contracts?.MockGovernor;
-  const compiledTarget = contracts?.MockTarget;
-  if (!compiledGovernor?.evm?.bytecode?.object) throw new Error('Failed to compile MockGovernor');
-  if (!compiledTarget?.evm?.bytecode?.object) throw new Error('Failed to compile MockTarget');
-  return {
-    abi: compiledGovernor.abi as Abi,
-    bytecode: `0x${compiledGovernor.evm.bytecode.object}`,
-    targetAbi: compiledTarget.abi as Abi,
-    targetBytecode: `0x${compiledTarget.evm.bytecode.object}`,
-  };
 }
 
 describe('frontend propose/execute on-chain smoke (local anvil)', () => {
@@ -179,7 +82,12 @@ describe('frontend propose/execute on-chain smoke (local anvil)', () => {
           }
         }
 
-        const { abi: mockAbi, bytecode, targetAbi, targetBytecode } = compileMockGovernor();
+        const {
+          governorAbi: mockAbi,
+          governorBytecode: bytecode,
+          targetAbi,
+          targetBytecode,
+        } = compileLocalGovernor();
         const deployGovernorHash = await walletClient.deployContract({
           abi: mockAbi,
           bytecode,
@@ -210,21 +118,62 @@ describe('frontend propose/execute on-chain smoke (local anvil)', () => {
         const calldatas = [encodeAbiParameters([{ type: 'uint256' }], [demoValue])] as const;
         const description = 'Smoke test proposal: setValue(42)';
 
-        const proposeArgs = buildProposeArgs({
+        const reviewed = {
           targets,
           values,
           signatures,
           calldatas,
           description,
-        });
+        };
 
         const proposeHash = await walletClient.writeContract({
           address: governorAddress,
           abi: GOVERNOR_ABI,
           functionName: 'propose',
-          args: proposeArgs,
+          args: buildProposeArgs(reviewed),
         });
-        await publicClient.waitForTransactionReceipt({ hash: proposeHash });
+        const { logs } = await publicClient.waitForTransactionReceipt({ hash: proposeHash });
+        const [created] = logs;
+        const otherEmitter = { ...created, address: targetAddress };
+        expect(
+          verifyProposalCreated(
+            [otherEmitter, created],
+            governorAddress,
+            account.address,
+            reviewed,
+          ),
+        ).toBeNull();
+        expect(
+          verifyProposalCreated([otherEmitter], governorAddress, account.address, reviewed),
+        ).toContain('did not emit');
+        expect(
+          verifyProposalCreated([created, created], governorAddress, account.address, reviewed),
+        ).toContain('more than one');
+        expect(
+          verifyProposalCreated(
+            [{ ...created, data: '0x' }],
+            governorAddress,
+            account.address,
+            reviewed,
+          ),
+        ).toContain('could not be verified');
+        expect(verifyProposalCreated(logs, governorAddress, targetAddress, reviewed)).toContain(
+          'differ',
+        );
+        for (const change of [
+          { targets: [governorAddress] },
+          { values: ['1'] },
+          { signatures: [''] },
+          { calldatas: ['0x'] as const },
+          { description: `${description} ` },
+        ]) {
+          expect(
+            verifyProposalCreated(logs, governorAddress, account.address, {
+              ...reviewed,
+              ...change,
+            }),
+          ).toContain('differ');
+        }
 
         const proposalId = await publicClient.readContract({
           address: governorAddress,
