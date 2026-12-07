@@ -2,6 +2,7 @@
 
 import { ProposalActionIcon } from '@/components/ProposalActionIcon';
 import { ProposalCard } from '@/components/ProposalCard';
+import { ProposalReceipt } from '@/components/ProposalReceipt';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -66,7 +67,7 @@ function ActionPageContent({ isConnected }: { isConnected: boolean }) {
         </Button>
 
         <ErrorBoundary FallbackComponent={ErrorFallback}>
-          <ActionSection isConnected={isConnected} />
+          <ActionSection key={reportHref} isConnected={isConnected} />
         </ErrorBoundary>
 
         <Toaster position="bottom-right" closeButton />
@@ -78,11 +79,21 @@ function ActionPageContent({ isConnected }: { isConnected: boolean }) {
 function ActionSection({ isConnected }: { isConnected: boolean }) {
   const reportHref = useHrefWithArtifact('/');
   const { data: simulationData, error: simulationError } = useSimulationResults();
+  const metadata = simulationData?.report.structuredReport?.metadata;
+  const rawSimulationType = metadata?.simulationType;
+  const actionResolution = resolveProposalAction(rawSimulationType, metadata?.proposalState);
+  const proposalToSubmit =
+    !simulationError && actionResolution.kind === 'propose'
+      ? simulationData?.proposalData
+      : undefined;
   const {
     mutate: proposeNew,
+    data: proposalReceipt,
+    reset: dismissReceipt,
+    variables: submittedProposal,
     isPending: isProposePending,
     isPendingConfirmation: isProposeConfirming,
-  } = useWriteProposeNew();
+  } = useWriteProposeNew(proposalToSubmit);
   const {
     mutate: executeProposal,
     isPending: isExecutePending,
@@ -110,9 +121,6 @@ function ActionSection({ isConnected }: { isConnected: boolean }) {
   }
 
   const { proposalData, report } = simulationData;
-  const rawSimulationType = report.structuredReport?.metadata?.simulationType;
-  const proposalState = report.structuredReport?.metadata?.proposalState;
-  const actionResolution = resolveProposalAction(rawSimulationType, proposalState);
 
   if (rawSimulationType != null && actionResolution.kind === 'invalid') {
     return (
@@ -128,8 +136,8 @@ function ActionSection({ isConnected }: { isConnected: boolean }) {
   }
 
   const handleAction = () => {
-    if (actionResolution.kind === 'propose') {
-      proposeNew();
+    if (proposalToSubmit) {
+      proposeNew(proposalToSubmit);
     } else if (actionResolution.kind === 'execute') {
       executeProposal();
     }
@@ -302,6 +310,11 @@ function ActionSection({ isConnected }: { isConnected: boolean }) {
           <ProposalCard
             proposal={proposalData}
             action={actionResolution}
+            result={
+              proposalReceipt && submittedProposal === proposalToSubmit ? (
+                <ProposalReceipt {...proposalReceipt} onDismiss={dismissReceipt} />
+              ) : undefined
+            }
             onAction={handleAction}
             isPending={isPending}
             isPendingConfirmation={isPendingConfirmation}

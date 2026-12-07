@@ -3,22 +3,29 @@ import { parseWeb3Error } from '@/lib/errors';
 import { verifyProposalCreated } from '@/lib/verify-proposal-created';
 import { buildProposeArgs } from '@/lib/write-actions';
 import { useMutation } from '@tanstack/react-query';
+import { useEffect, useId, useRef } from 'react';
 import { toast } from 'sonner';
 import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from 'wagmi';
-import { useSimulationResults } from './use-simulation-results';
+import type { Proposal } from './use-simulation-results';
 
 const HIGH_GAS_LIMIT = BigInt(10000000); // 10M gas limit for complex governance operations
-const TOAST_ID = 'proposal-tx'; // Consistent toast ID for updates
 
 /**
  * Hook for creating a new proposal
  */
-export function useWriteProposeNew() {
+export function useWriteProposeNew(reviewed: Proposal | undefined) {
+  const toastId = useId();
+  const visibleProposal = useRef<Proposal | undefined>(undefined);
+  useEffect(() => {
+    visibleProposal.current = reviewed;
+    return () => {
+      visibleProposal.current = undefined;
+    };
+  }, [reviewed]);
   const chain = wagmiConfig.chains[0];
   const publicClient = usePublicClient({ chainId: chain.id });
   const { address, chainId: walletChainId } = useAccount();
   const { switchChainAsync } = useSwitchChain();
-  const { data: simulationData } = useSimulationResults();
   const { writeContractAsync, isPending: isPendingConfirmation } = useWriteContract();
 
   // Use the same network for submission and receipt links.
@@ -28,20 +35,15 @@ export function useWriteProposeNew() {
   };
 
   const mutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (proposalData: Proposal) => {
       if (!publicClient) throw new Error('Public client not found');
-      if (!simulationData) throw new Error('Simulation data not found');
       if (!address) throw new Error('Wallet not connected');
 
-      const { proposalData } = simulationData;
-
-      // Clear any existing toasts and show initial state
-      toast.dismiss();
       if (walletChainId !== chain.id) {
-        toast.loading(`Switch to ${chain.name} in your wallet...`, { id: TOAST_ID });
+        toast.loading(`Switch to ${chain.name} in your wallet...`, { id: toastId });
         await switchChainAsync({ chainId: chain.id });
       }
-      toast.loading('Waiting for wallet signature...', { id: TOAST_ID });
+      toast.loading('Waiting for wallet signature...', { id: toastId });
 
       const hash = await writeContractAsync({
         account: address,
@@ -55,7 +57,7 @@ export function useWriteProposeNew() {
 
       // Update toast for transaction confirmation
       toast.loading('Transaction submitted - waiting for confirmation...', {
-        id: TOAST_ID,
+        id: toastId,
         description: `Transaction hash: ${hash}`,
       });
 
@@ -72,35 +74,31 @@ export function useWriteProposeNew() {
         address,
         proposalData,
       );
-      return { receipt, warning };
-    },
-    onSuccess: (data) => {
-      const explorerUrl = getExplorerTxUrl(data.receipt.transactionHash);
-      const explorerName = chain?.blockExplorers?.default?.name || 'Explorer';
-      const action = {
-        label: `View on ${explorerName}`,
-        onClick: () => window.open(explorerUrl, '_blank', 'noopener,noreferrer'),
+      return {
+        warning,
+        transactionUrl: getExplorerTxUrl(receipt.transactionHash),
+        blockNumber: receipt.blockNumber,
       };
-      if (data.warning) {
-        toast.error('Transaction mined. Proposal not verified.', {
-          id: TOAST_ID,
-          description: data.warning,
-          richColors: true,
-          duration: Number.POSITIVE_INFINITY,
-          action,
-        });
+    },
+    onSuccess: (result, submitted) => {
+      if (visibleProposal.current === submitted) {
+        toast.dismiss(toastId);
         return;
       }
-      toast.success('Created proposal matches your review', {
-        id: TOAST_ID,
-        description: `Transaction confirmed in block ${data.receipt.blockNumber}.`,
-        duration: 8000, // Show success for 8 seconds to give time to click the link
-        action,
+      const notify = result.warning ? toast.error : toast.success;
+      notify(result.warning ?? 'Created proposal matches your review', {
+        id: toastId,
+        richColors: Boolean(result.warning),
+        duration: result.warning ? Number.POSITIVE_INFINITY : 8000,
+        action: {
+          label: 'View transaction',
+          onClick: () => window.open(result.transactionUrl, '_blank', 'noopener,noreferrer'),
+        },
       });
     },
     onError: (error) => {
       toast.error('Transaction failed', {
-        id: TOAST_ID,
+        id: toastId,
         description: parseWeb3Error(error as Error),
       });
     },
