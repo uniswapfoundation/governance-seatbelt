@@ -22,9 +22,17 @@ import {
   xLayer,
   zora,
 } from 'viem/chains';
+import { rpcHeaders, sendRpc } from '../../frontend/src/lib/rpc-headers';
 import { configuredRpc } from '../chains/rpc-endpoints';
 import { DEFAULT_BLOCK_EXPLORER_BASE_URL, normalizeBlockExplorerBaseUrl } from '../explorer-links';
 import { managedFetch, usesManagedAccess } from './managed-access';
+
+/**
+ * The headers `RPC_HEADERS` configures for every request to a configured `*_RPC_URL`.
+ * We parse them once at module load, so a malformed `RPC_HEADERS` stops the CLI before its
+ * first RPC request.
+ */
+export const RPC_REQUEST_HEADERS = rpcHeaders();
 
 export enum BlockExplorerSource {
   Blockscout = 'blockscout',
@@ -407,7 +415,9 @@ export function resolveVerificationConfig(config: ChainConfig): ResolvedVerifica
 function rpcTransport(url: string, chainId: number): Transport {
   if (url || usesManagedAccess()) {
     const transport = url
-      ? http(url)({})
+      ? http(url, {
+          fetchFn: (input, init) => sendRpc(input, init ?? {}, RPC_REQUEST_HEADERS),
+        })({})
       : custom({
           async request(args) {
             const response = await managedFetch('rpc', {
