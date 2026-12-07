@@ -13,7 +13,7 @@ import {
 import type { Proposal } from '@/hooks/use-simulation-results';
 import { getProposalCardUi } from '@/lib/proposal-action-ui';
 import type { ProposalActionResolution } from '@/lib/write-actions';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 interface ProposalCardProps {
   proposal: Proposal;
@@ -22,6 +22,7 @@ interface ProposalCardProps {
   isPending: boolean;
   isPendingConfirmation: boolean;
   isConnected: boolean;
+  result?: ReactNode;
   className?: string;
 }
 
@@ -33,6 +34,7 @@ export function ProposalCard({
   isPendingConfirmation,
   isConnected,
   className,
+  result,
 }: ProposalCardProps) {
   const [selectedCallIndex, setSelectedCallIndex] = useState(0);
   const hasMultipleCalls = proposal.targets.length > 1;
@@ -55,7 +57,7 @@ export function ProposalCard({
   });
 
   return (
-    <Card className={`w-full ${className || ''} border border-muted`}>
+    <Card className={`w-full ${className || ''} border border-muted ${result ? 'pb-0' : ''}`}>
       <CardHeader className="px-6">
         <CardTitle>{card.title}</CardTitle>
         <CardDescription>{card.description}</CardDescription>
@@ -108,25 +110,30 @@ export function ProposalCard({
           </div>
         )}
       </CardContent>
-      <CardFooter className="flex justify-between items-center border-t py-4 px-6 mt-auto">
-        <div className="flex items-center text-sm text-muted-foreground">
-          <ProposalActionIcon iconName={card.statusIconName} className={card.statusIconClassName} />
-          {card.readyText}
-        </div>
-        {card.showButton && (
-          <Button
-            onClick={onAction}
-            disabled={card.isButtonDisabled}
-            size="lg"
-            className="ml-6 px-6 font-medium cursor-pointer gap-2"
-          >
-            {card.buttonIconName && (
-              <ProposalActionIcon iconName={card.buttonIconName} className="h-4 w-4" />
-            )}
-            {card.buttonLabel}
-          </Button>
-        )}
-      </CardFooter>
+      {result ?? (
+        <CardFooter className="flex justify-between items-center border-t py-4 px-6 mt-auto">
+          <div className="flex items-center text-sm text-muted-foreground">
+            <ProposalActionIcon
+              iconName={card.statusIconName}
+              className={card.statusIconClassName}
+            />
+            {card.readyText}
+          </div>
+          {card.showButton && (
+            <Button
+              onClick={onAction}
+              disabled={card.isButtonDisabled}
+              size="lg"
+              className="ml-6 px-6 font-medium cursor-pointer gap-2"
+            >
+              {card.buttonIconName && (
+                <ProposalActionIcon iconName={card.buttonIconName} className="h-4 w-4" />
+              )}
+              {card.buttonLabel}
+            </Button>
+          )}
+        </CardFooter>
+      )}
     </Card>
   );
 }
