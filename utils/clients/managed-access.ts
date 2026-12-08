@@ -3,9 +3,10 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';
+import { rpcUrl } from './rpc-provider';
 
 export function usesManagedAccess(): boolean {
-  return !process.env.QUICKNODE_RPC_URL?.trim();
+  return !rpcUrl(1);
 }
 
 function relayOrigin(): string {

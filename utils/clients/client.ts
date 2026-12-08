@@ -22,9 +22,16 @@ import {
   xLayer,
   zora,
 } from 'viem/chains';
-import { configuredRpc } from '../chains/rpc-endpoints';
 import { DEFAULT_BLOCK_EXPLORER_BASE_URL, normalizeBlockExplorerBaseUrl } from '../explorer-links';
 import { managedFetch, usesManagedAccess } from './managed-access';
+import { rpcHeaders, rpcUrl, sendRpc } from './rpc-provider';
+
+/**
+ * The headers `RPC_HEADERS` configures for requests to the origin of `RPC_URL_TEMPLATE`.
+ * We parse them once at module load, so a malformed `RPC_HEADERS` stops the CLI before its
+ * first RPC request.
+ */
+export const RPC_REQUEST_HEADERS = rpcHeaders();
 
 export enum BlockExplorerSource {
   Blockscout = 'blockscout',
@@ -125,7 +132,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(arc.id),
+    rpcUrl: rpcUrl(arc.id),
   },
   [mainnet.id]: {
     chainId: mainnet.id,
@@ -138,7 +145,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(mainnet.id),
+    rpcUrl: rpcUrl(mainnet.id),
   },
   [arbitrum.id]: {
     chainId: arbitrum.id,
@@ -151,7 +158,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(arbitrum.id),
+    rpcUrl: rpcUrl(arbitrum.id),
   },
   [robinhood.id]: {
     chainId: robinhood.id,
@@ -162,7 +169,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       backend: VerificationBackend.Blockscout,
       apiUrl: 'https://robinhoodchain.blockscout.com/api/v2',
     },
-    rpcUrl: configuredRpc(robinhood.id),
+    rpcUrl: rpcUrl(robinhood.id),
   },
   [optimism.id]: {
     chainId: optimism.id,
@@ -175,7 +182,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(optimism.id),
+    rpcUrl: rpcUrl(optimism.id),
   },
   [base.id]: {
     chainId: base.id,
@@ -188,7 +195,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(base.id),
+    rpcUrl: rpcUrl(base.id),
   },
   [unichain.id]: {
     chainId: unichain.id,
@@ -201,7 +208,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(unichain.id),
+    rpcUrl: rpcUrl(unichain.id),
   },
   [ink.id]: {
     chainId: ink.id,
@@ -212,7 +219,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       backend: VerificationBackend.Blockscout,
       apiUrl: ink.blockExplorers?.default.apiUrl,
     },
-    rpcUrl: configuredRpc(ink.id),
+    rpcUrl: rpcUrl(ink.id),
   },
   [soneium.id]: {
     chainId: soneium.id,
@@ -223,7 +230,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       backend: VerificationBackend.Blockscout,
       apiUrl: 'https://soneium.blockscout.com/api/v2',
     },
-    rpcUrl: configuredRpc(soneium.id),
+    rpcUrl: rpcUrl(soneium.id),
   },
   [bob.id]: {
     chainId: bob.id,
@@ -234,7 +241,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       backend: VerificationBackend.Blockscout,
       apiUrl: 'https://explorer.gobob.xyz/api/v2',
     },
-    rpcUrl: configuredRpc(bob.id),
+    rpcUrl: rpcUrl(bob.id),
   },
   [bsc.id]: {
     chainId: bsc.id,
@@ -246,7 +253,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(bsc.id),
+    rpcUrl: rpcUrl(bsc.id),
   },
   [celo.id]: {
     chainId: celo.id,
@@ -258,7 +265,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(celo.id),
+    rpcUrl: rpcUrl(celo.id),
   },
   [polygon.id]: {
     chainId: polygon.id,
@@ -270,7 +277,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(polygon.id),
+    rpcUrl: rpcUrl(polygon.id),
   },
   [avalanche.id]: {
     chainId: avalanche.id,
@@ -282,7 +289,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(avalanche.id),
+    rpcUrl: rpcUrl(avalanche.id),
   },
   [monad.id]: {
     chainId: monad.id,
@@ -293,7 +300,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       backend: VerificationBackend.SourcifyOnly,
       degradedReason: 'Monad explorer verification API is not supported yet; using Sourcify only.',
     },
-    rpcUrl: configuredRpc(monad.id),
+    rpcUrl: rpcUrl(monad.id),
   },
   [tempo.id]: {
     chainId: tempo.id,
@@ -304,7 +311,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       backend: VerificationBackend.Tempo,
       apiUrl: 'https://contracts.tempo.xyz',
     },
-    rpcUrl: configuredRpc(tempo.id),
+    rpcUrl: rpcUrl(tempo.id),
   },
   [megaeth.id]: {
     chainId: megaeth.id,
@@ -316,7 +323,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(megaeth.id),
+    rpcUrl: rpcUrl(megaeth.id),
   },
   [worldchain.id]: {
     chainId: worldchain.id,
@@ -328,7 +335,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       apiUrl: ETHERSCAN_V2_API_URL,
       apiKey: process.env.ETHERSCAN_API_KEY,
     },
-    rpcUrl: configuredRpc(worldchain.id),
+    rpcUrl: rpcUrl(worldchain.id),
   },
   [zora.id]: {
     chainId: zora.id,
@@ -339,7 +346,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       backend: VerificationBackend.Blockscout,
       apiUrl: 'https://explorer.zora.energy/api/v2',
     },
-    rpcUrl: configuredRpc(zora.id),
+    rpcUrl: rpcUrl(zora.id),
   },
   [xLayer.id]: {
     chainId: xLayer.id,
@@ -350,7 +357,7 @@ export const CHAIN_CONFIGS: Record<number, ChainConfig> = {
       backend: VerificationBackend.SourcifyOnly,
       degradedReason: 'XLayer verification backend API is not supported yet; using Sourcify only.',
     },
-    rpcUrl: configuredRpc(xLayer.id),
+    rpcUrl: rpcUrl(xLayer.id),
   },
 };
 
@@ -407,7 +414,9 @@ export function resolveVerificationConfig(config: ChainConfig): ResolvedVerifica
 function rpcTransport(url: string, chainId: number): Transport {
   if (url || usesManagedAccess()) {
     const transport = url
-      ? http(url)({})
+      ? http(url, {
+          fetchFn: (input, init) => sendRpc(input, init ?? {}, RPC_REQUEST_HEADERS),
+        })({})
       : custom({
           async request(args) {
             const response = await managedFetch('rpc', {
